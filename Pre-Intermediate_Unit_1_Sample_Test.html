@@ -1690,11 +1690,11 @@ function tgCaption(){
 function sendToScript(blob){
   return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = rej; r.readAsDataURL(blob); })
     .then(function(b64){
-      return fetch(CONFIG.ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      // Apps Script does not return CORS-readable replies, so send fire-and-forget (no-cors).
+      return fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ key: CONFIG.TOKEN, caption: tgCaption(), fileName: resultsFileName(), pdf: b64 }) });
     })
-    .then(function(r){ return r.json(); })
-    .then(function(j){ if (!j || !j.ok) throw new Error("send failed"); return true; });
+    .then(function(){ return true; });
 }
 var sentOk = false;
 function sendResult(){
