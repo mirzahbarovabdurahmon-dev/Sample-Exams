@@ -784,12 +784,9 @@ var CONFIG = {
   TITLE: "Beginner · Unit 10 Test · Sample Test",
   DURATION_MIN: 90,
   MIN_WORDS: 50,
-  ENDPOINT: "",              // paste the Google Apps Script web app URL here
-  // Telegram: the results PDF is sent to these chats when the exam ends (bot token stored scrambled)
-  TG_BOT: "VEMdRl8UAwdURRc1JmUPcBVFZCMxeW4AHUdCOQtXY2ICIUMaD3JnfAwqHTo9HQ==",
+  ENDPOINT: "https://script.google.com/macros/s/AKfycbx6fUC0WWUmtcN5YuzQINWRYF9vBQFThxOUtxGKJlUkNGLHSEbiswAhsRC45Mqsm65P/exec",
   REPORT_PW: "W0UaQw==",            // results PDF password (examiner only), stored scrambled
-  TG_CHATS: ["8236248380"],
-  TOKEN: "change-me",        // must match TOKEN in the Apps Script
+  TOKEN: "myschool-exams",   // same as EXAM_KEY in the Apps Script
   // Two separate passwords (only their hashes are stored here):
   //   CODE_HASH = access code for students: start the test and continue after any pause
   //   PIN_HASH  = examiner password: download the protected PDF, OPEN the PDF,
@@ -1673,9 +1670,6 @@ $("tabWrong").onclick = function(){ reviewMode = "wrong"; renderReview(); };
 $("tabAll").onclick = function(){ reviewMode = "all"; renderReview(); };
 
 /* ===================== send to the examiner (Google Apps Script) ===================== */
-function tgToken(){
-  try { var b = atob(CONFIG.TG_BOT || ""), k = "ms-tg-77", out = ""; for (var i = 0; i < b.length; i++) out += String.fromCharCode(b.charCodeAt(i) ^ k.charCodeAt(i % k.length)); return out; } catch(e){ return ""; }
-}
 function tgCaption(){
   var p = payload, ev = (state && state.ev) || {}, mins = Math.max(1, Math.round(p.durationSec / 60));
   var lines = [
@@ -1690,32 +1684,28 @@ function tgCaption(){
   ];
   return lines.join("\n").slice(0, 1000);
 }
-function postTg(chat, blob){
-  var url = "https://api.telegram.org/bot" + tgToken() + "/sendDocument";
-  function form(){ var f = new FormData(); f.append("chat_id", chat); f.append("caption", tgCaption()); f.append("document", blob, resultsFileName()); return f; }
-  return fetch(url, { method: "POST", body: form() })
+function sendToScript(blob){
+  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = rej; r.readAsDataURL(blob); })
+    .then(function(b64){
+      return fetch(CONFIG.ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ key: CONFIG.TOKEN, caption: tgCaption(), fileName: resultsFileName(), pdf: b64 }) });
+    })
     .then(function(r){ return r.json(); })
-    .then(function(j){ if (!j || !j.ok) throw new Error((j && j.description) || "telegram"); return true; },
-          function(){ return fetch(url, { method: "POST", mode: "no-cors", body: form() }).then(function(){ return true; }); });  // if the answer can't be read, send blind
+    .then(function(j){ if (!j || !j.ok) throw new Error("send failed"); return true; });
 }
 var sentOk = false;
 function sendResult(){
   var st = $("saveStat"), rb = $("retryBtn"), cb = $("copyBtn");
   rb.hidden = true; cb.hidden = true;
   if (sentOk) return;
-  var hasTg = !!(CONFIG.TG_BOT && CONFIG.TG_CHATS && CONFIG.TG_CHATS.length);
-  if (!hasTg && !CONFIG.ENDPOINT) { st.textContent = "Your results file is on this phone. Send it to your examiner if they ask."; st.className = "stat"; cb.hidden = false; return; }
+  if (!CONFIG.ENDPOINT) { st.textContent = "Your results file is on this phone. Send it to your examiner if they ask."; st.className = "stat"; cb.hidden = false; return; }
   st.textContent = "Sending your results to your examiner… please wait. Do not close this page."; st.className = "stat";
   var fail = function(){
     st.textContent = "Could not send your results. Check the internet, then tap “Send again”. Do not close this page."; st.className = "stat warn"; rb.hidden = false; cb.hidden = false;
   };
   var jobs = [];
   try {
-    if (CONFIG.ENDPOINT) jobs.push(fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) }));
-    if (hasTg) {
-      var blob = getResultsDoc().output("blob");
-      each(CONFIG.TG_CHATS, function(c){ jobs.push(postTg(c, blob)); });
-    }
+    jobs.push(sendToScript(getResultsDoc().output("blob")));
   } catch(e){ fail(); return; }
   Promise.all(jobs).then(function(){
     sentOk = true; st.textContent = "✓ Your results were sent to your examiner."; st.className = "stat ok";
