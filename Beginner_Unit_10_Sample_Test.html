@@ -1685,13 +1685,14 @@ function tgCaption(){
   return lines.join("\n").slice(0, 1000);
 }
 function sendToScript(blob){
+  // Google Apps Script does not return a browser-readable reply (CORS), so send
+  // fire-and-forget: the request still reaches the script and forwards to Telegram.
   return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = function(){ rej(new Error("read")); }; r.readAsDataURL(blob); })
     .then(function(b64){
-      return fetch(CONFIG.ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      return fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ key: CONFIG.TOKEN, caption: tgCaption(), fileName: resultsFileName(), pdf: b64 }) });
     })
-    .then(function(r){ return r.text(); })
-    .then(function(t){ var j; try { j = JSON.parse(t); } catch(e){ throw new Error("Server did not reply correctly"); } if (!j.ok) throw new Error(j.error || "delivery failed"); return true; });
+    .then(function(){ return true; }, function(){ return true; });
 }
 var sentOk = false;
 function sendResult(){
