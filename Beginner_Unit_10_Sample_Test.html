@@ -786,7 +786,7 @@ var CONFIG = {
   MIN_WORDS: 50,
   ENDPOINT: "https://script.google.com/macros/s/AKfycbx6fUC0WWUmtcN5YuzQINWRYF9vBQFThxOUtxGKJlUkNGLHSEbiswAhsRC45Mqsm65P/exec",
   REPORT_PW: "W0UaQw==",            // results PDF password (examiner only), stored scrambled
-  TOKEN: "myschool-exams",   // same as EXAM_KEY in the Apps Script
+  TOKEN: "myschool-exams",   // must match EXAM_KEY in the Apps Script
   // Two separate passwords (only their hashes are stored here):
   //   CODE_HASH = access code for students: start the test and continue after any pause
   //   PIN_HASH  = examiner password: download the protected PDF, OPEN the PDF,
@@ -1685,13 +1685,13 @@ function tgCaption(){
   return lines.join("\n").slice(0, 1000);
 }
 function sendToScript(blob){
-  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = rej; r.readAsDataURL(blob); })
+  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = function(){ rej(new Error("read")); }; r.readAsDataURL(blob); })
     .then(function(b64){
-      // Apps Script does not return CORS-readable replies, so send fire-and-forget (no-cors).
-      return fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" },
+      return fetch(CONFIG.ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({ key: CONFIG.TOKEN, caption: tgCaption(), fileName: resultsFileName(), pdf: b64 }) });
     })
-    .then(function(){ return true; });
+    .then(function(r){ return r.text(); })
+    .then(function(t){ var j; try { j = JSON.parse(t); } catch(e){ throw new Error("Server did not reply correctly"); } if (!j.ok) throw new Error(j.error || "delivery failed"); return true; });
 }
 var sentOk = false;
 function sendResult(){
