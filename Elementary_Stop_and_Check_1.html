@@ -9,8 +9,6 @@
 <meta name="theme-color" content="#1f6f78">
 <title>Elementary · Stop and Check 1</title>
 <style>
-html,body{overscroll-behavior:none;}
-
 /* ===== calm, eye-friendly palette (soft off-white, dark-grey text, teal accent) ===== */
 :root{
   --fs:1;
@@ -35,6 +33,7 @@ html,body{overscroll-behavior:none;}
 }
 [data-theme="dark"]{color-scheme:dark}
 *{box-sizing:border-box}
+html,body{overscroll-behavior:none}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;font-size:calc(100% * var(--fs))}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:1.0625rem;line-height:1.58;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -825,14 +824,11 @@ var CONFIG = {
   TITLE: "Elementary · Stop and Check 1",
   DURATION_MIN: 90,
   MIN_WORDS: 80,
-  ENDPOINT: "https://script.google.com/macros/s/AKfycbzsM4OC7ZwEyEUggTD6Dnw7-ckZgEE8Gn3dTCZRzAW7TbzvsIr-iEbvZdaLyVfIMb9sJw/exec",              // paste the Google Apps Script web app URL here
-  // Telegram: the results PDF is sent to these chats when the exam ends (bot token stored scrambled)
-  BOT_LEVEL: "elementary",          // beginner / elementary / preint (which bot posts the group table)
-  TG_BOT: "",
+  ENDPOINT: "https://script.google.com/macros/s/AKfycbxdkwVrfGwxS4ZOCUO5eTYvjfWqqBFsL6wMRbXnOIbhzQwBI7Ch8SWE0R3MWl_YLsnYJg/exec",              // paste the Google Apps Script web app URL here
+  // Results go to the Apps Script above. Bot tokens and chat IDs live ONLY in its Script Properties.
+  BOT_LEVEL: "elementary",          // beginner / elementary / preint (which level bot gets the result)
   REPORT_PW: "CwNdQ1FeXQ8=",            // results PDF password (examiner only), stored scrambled
-  TG_MAIN: "",            // main bot "Myschool exams": gets every result too (scrambled)
-  TG_CHATS: [],
-  TOKEN: "myschool-exams",        // must match TOKEN in the Apps Script
+  TOKEN: "myschool-exams",   // must equal EXAM_KEY in the Script Properties
   // Two separate passwords (only their hashes are stored here):
   //   CODE_HASH = exam password for students: start the test and continue after any pause
   //   PIN_HASH  = report password (examiner): download the protected PDF, OPEN the PDF,
@@ -1238,7 +1234,7 @@ function renderWriting(box){
   wr = { ta: ta, tc: tc, cnt: cnt }; wrNoteBase();
   ta.addEventListener("focus", function(){ wrKick(); });
   ta.addEventListener("click", function(){ wrKick(); });
-  ta.addEventListener("blur", function(){ setTimeout(layoutWriting, 60); });
+  ta.addEventListener("blur", function(){ setTimeout(function(){ layoutWriting(false); }, 60); });
   ta.addEventListener("input", function(){ if (document.body.classList.contains("writing")) wrCaret(); });
 }
 /* ---- phone keyboard: keep the line being typed visible ----
@@ -1257,6 +1253,8 @@ function wrKick(){
   each(wrTimers, function(t){ clearTimeout(t); }); wrTimers = [];
   each([0, 120, 350, 700], function(ms){ wrTimers.push(setTimeout(function(){ layoutWriting(true); }, ms)); });
 }
+/* doScroll is true ONLY from the focus timers (wrKick). Never scroll from a resize: on iPhone
+   scrolling itself fires resize, and the page would jump up and down. */
 function layoutWriting(doScroll){
   if (!wr || !wr.ta.isConnected) { wr = null; document.body.classList.remove("writing"); return; }
   var ta = wr.ta, focused = document.activeElement === ta, on = focused && kbOpen();
@@ -1310,7 +1308,7 @@ function qkPeek(item, f, top){
   pk.style.top = Math.round(top) + "px"; pk.hidden = false;
   return pk.offsetHeight;
 }
-function qkLayout(scroll){
+function qkLayout(doScroll){          // doScroll: true only from the focus timers (qkKick), never from a resize
   var f = qkField(), b = document.body;
   if (!f) { qkPeek(null); b.classList.remove("qk", "qkc"); qkNote(); return; }
   b.classList.add("qk");
@@ -1321,7 +1319,7 @@ function qkLayout(scroll){
   var item = qkItem(f), ir = item.getBoundingClientRect(), fr = f.getBoundingClientRect(), dy;
   if (ir.height <= vBot - 8 - (top0 + 6)) { qkPeek(null); dy = ir.top - (top0 + 6); }    // whole question fits at the top
   else { var ph = qkPeek(item, f, top0); dy = fr.top - (top0 + ph + 6); }                // too tall: pin a copy, box just under it
-  if (scroll && Math.abs(dy) > 2) window.scrollBy(0, dy);
+  if (doScroll && Math.abs(dy) > 2) window.scrollBy(0, dy);
 }
 function qkKick(){ each(qkT, function(t){ clearTimeout(t); }); qkT = []; each([40, 220, 480, 850], function(ms){ qkT.push(setTimeout(function(){ qkLayout(true); }, ms)); }); }
 document.addEventListener("focusin", function(){ if (qkField()) qkKick(); });
@@ -1682,7 +1680,7 @@ function finish(){
   var sm = summarise(results), i = state.info;
   var analysis = analyze(results);
   payload = {
-    token: CONFIG.TOKEN, examId: CONFIG.EXAM_ID, title: CONFIG.TITLE,
+    submissionId: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10), minWords: CONFIG.MIN_WORDS, examId: CONFIG.EXAM_ID, title: CONFIG.TITLE,
     submittedAt: new Date().toISOString(), examTitle: CONFIG.TITLE, bot: CONFIG.BOT_LEVEL, name: i.name, group: i.group, level: i.level, teacher: i.teacher, examDate: i.date,
     scoreA: sm.A, maxA: sm.Amax, scoreB: sm.B, maxB: sm.Bmax,
     sections: Object.keys(sm.bySec).map(function(k){ return { id: k, title: sm.bySec[k].title, score: sm.bySec[k].score, max: sm.bySec[k].max, wrong: sm.bySec[k].wrong, partial: sm.bySec[k].partial, check: sm.bySec[k].check, spell: sm.bySec[k].spell }; }),
@@ -1789,9 +1787,6 @@ $("tabWrong").onclick = function(){ reviewMode = "wrong"; renderReview(); };
 $("tabAll").onclick = function(){ reviewMode = "all"; renderReview(); };
 
 /* ===================== send to the examiner (Google Apps Script) ===================== */
-function tgToken(enc){
-  try { var b = atob((enc === undefined ? CONFIG.TG_BOT : enc) || ""), k = "ms-tg-77", out = ""; for (var i = 0; i < b.length; i++) out += String.fromCharCode(b.charCodeAt(i) ^ k.charCodeAt(i % k.length)); return out; } catch(e){ return ""; }
-}
 function tgCaption(){
   var p = payload, ev = (state && state.ev) || {}, mins = Math.max(1, Math.round(p.durationSec / 60));
   var lines = [
@@ -1806,109 +1801,33 @@ function tgCaption(){
   ];
   return lines.join("\n").slice(0, 1000);
 }
-function tgMsg(chat, text, tok){
-  var url = "https://api.telegram.org/bot" + (tok || tgToken()) + "/sendMessage";
-  // plain text body (works in every browser and inside hosts that relay requests)
-  var body = "chat_id=" + encodeURIComponent(chat) + "&text=" + encodeURIComponent(text) + "&disable_web_page_preview=true";
-  var hd = { "Content-Type": "application/x-www-form-urlencoded" };
-  return fetch(url, { method: "POST", headers: hd, body: body })
-    .then(function(r){ return r.json(); })
-    .then(function(j){ if (!j || !j.ok) throw new Error((j && j.description) || "telegram"); return true; },
-          function(){ return fetch(url, { method: "POST", mode: "no-cors", headers: hd, body: body }).then(function(){ return true; }); });
+function pdfBase64(){                      // the locked results PDF, ready to travel inside the request
+  try { return String(getResultsDoc().output("datauristring")).split("base64,")[1] || ""; } catch(e){ return ""; }
 }
-function mpBody(fields, fileName, bytes){        // multipart/form-data built by hand (no FormData object)
-  var bd = "----myschool" + Date.now().toString(36) + Math.random().toString(36).slice(2), enc = new TextEncoder(), parts = [], n = 0, k;
-  for (k in fields) parts.push(enc.encode("--" + bd + "\r\nContent-Disposition: form-data; name=\"" + k + "\"\r\n\r\n" + fields[k] + "\r\n"));
-  parts.push(enc.encode("--" + bd + "\r\nContent-Disposition: form-data; name=\"document\"; filename=\"" + fileName + "\"\r\nContent-Type: application/pdf\r\n\r\n"));
-  parts.push(new Uint8Array(bytes)); parts.push(enc.encode("\r\n--" + bd + "--\r\n"));
-  each(parts, function(x){ n += x.length; });
-  var out = new Uint8Array(n), o = 0; each(parts, function(x){ out.set(x, o); o += x.length; });
-  return { body: out, type: "multipart/form-data; boundary=" + bd };
-}
-function tgSplit(text){                       // Telegram allows 4096 characters per message
-  var out = [], max = 3900;
-  while (text.length > max) { var cut = text.lastIndexOf("\n", max); if (cut < max * 0.5) cut = text.lastIndexOf(" ", max); if (cut < 1) cut = max; out.push(text.slice(0, cut)); text = text.slice(cut).replace(/^\s+/, ""); }
-  out.push(text); return out;
-}
-function tgHeader(icon, what){
-  var p = payload;
-  return icon + " " + what + " — " + CONFIG.TITLE + "\n" +
-    "👤 Name: " + p.name + "\n📚 Level: " + p.level + "\n👩‍🏫 Teacher: " + (p.teacher || "—") + "\n👥 Group: " + p.group + "\n📅 " + p.examDate;
-}
-function tgWritingText(){
-  var p = payload;
-  return tgHeader("✍️", "WRITING") + "\n📝 Topic " + p.topicNo + ": " + p.topic + "\n🔢 " + p.words + " words (minimum " + CONFIG.MIN_WORDS + ")" +
-    "\n────────────\n" + (String(p.essay || "").trim() || "(no writing)");
-}
-function tgVocabText(){
-  var p = payload, chk = [], part = [];
-  each(p.partaReview || [], function(w){
-    var line = w.n + ". " + w.q + "\n   student: " + (w.given && w.given !== "—" ? w.given : "(empty)") + "\n   key: " + w.correct;
-    if (w.status === "check") chk.push(line); else if (w.status === "partial") part.push(line);
-  });
-  var t = tgHeader("📖", "VOCABULARY TO CHECK") + "\n────────────\n";
-  if (!chk.length && !part.length) return t + "✅ Nothing to check. Part A: " + p.scoreA + " / " + p.maxA;
-  if (chk.length) t += "❓ CHECK — the computer was unsure, gave 1 point for now (" + chk.length + "):\n" + chk.join("\n") + "\n";
-  if (part.length) t += (chk.length ? "\n" : "") + "½ English spelling slip — 1 point, you may change it (" + part.length + "):\n" + part.join("\n") + "\n";
-  return t + "\nPart A now: " + p.scoreA + " / " + p.maxA;
-}
-function tgTranslationText(){
-  var p = payload, tr = p.translations || [];
-  if (!tr.length) return "";
-  var lines = tr.map(function(t){
-    var model = [t.uz ? "UZ: " + t.uz : "", t.ru ? "RU: " + t.ru : ""].filter(Boolean).join("\n      ");
-    return t.n + ". " + t.q + (t.target ? "\n   (check: " + t.target + ")" : "") +
-      "\n   student: " + (String(t.given || "").trim() || "(empty)") + (model ? "\n   model: " + model : "");
-  });
-  return tgHeader("🔤", "TRANSLATION") + "\n────────────\n" + lines.join("\n\n") + "\n\nTranslation: ____ / " + tr.length + " (examiner marks)";
-}
-function tgSendAll(chat, blob, tok){
-  var trText = tgTranslationText();
-  var msgs = tgSplit(tgWritingText()).concat(trText ? tgSplit(trText) : [], tgSplit(tgVocabText()));   // writing, translation, vocabulary
-  var chain = postTg(chat, blob, tok);
-  each(msgs, function(m){ chain = chain.then(function(){ return tgMsg(chat, m, tok); }); });   // in order: PDF, writing, vocabulary
-  return chain;
-}
-function postTg(chat, blob, tok){
-  var url = "https://api.telegram.org/bot" + (tok || tgToken()) + "/sendDocument";
-  var m = mpBody({ chat_id: chat, caption: tgCaption() }, resultsFileName(), blob), hd = { "Content-Type": m.type };
-  return fetch(url, { method: "POST", headers: hd, body: m.body })
-    .then(function(r){ return r.json(); })
-    .then(function(j){ if (!j || !j.ok) throw new Error((j && j.description) || "telegram"); return true; },
-          function(){ return fetch(url, { method: "POST", mode: "no-cors", headers: hd, body: m.body }).then(function(){ return true; }); });  // if the answer can't be read, send blind
-}
-function sendToScript(blob){
-  // Send the results PDF (+ data) to the Apps Script, which forwards to Telegram.
-  // No bot token is stored in this file. Apps Script replies are not CORS-readable,
-  // so this is fire-and-forget; the PDF also downloads locally as a backup.
-  return new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(",")[1]); }; r.onerror = function(){ rej(new Error("read")); }; r.readAsDataURL(blob); })
-    .then(function(b64){
-      var data = {}; for (var k in payload) data[k] = payload[k];
-      data.key = CONFIG.TOKEN; data.caption = tgCaption(); data.fileName = resultsFileName(); data.pdf = b64;
-      return fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) });
-    })
-    .then(function(){ return true; }, function(){ return true; });
-}
-var sentOk = false;
+var sentOk = false, sending = false;
+/* One request to the Apps Script, which passes everything on to Telegram and the Google Sheet.
+   Its reply cannot be read from here, so the only error shown is "no internet". */
 function sendResult(){
   var st = $("saveStat"), rb = $("retryBtn"), cb = $("copyBtn");
-  rb.hidden = true; cb.hidden = true;
-  if (sentOk) return;
+  if (sending) return;
   if (!CONFIG.ENDPOINT) { st.textContent = "Your results file is on this phone. Send it to your examiner if they ask."; st.className = "stat"; cb.hidden = false; return; }
+  sending = true; rb.hidden = true; cb.hidden = false;
   st.textContent = "Sending your results to your examiner… please wait. Do not close this page."; st.className = "stat";
-  var fail = function(){
-    st.textContent = "Could not send your results. Check the internet, then tap “Send again”. Do not close this page."; st.className = "stat warn"; rb.hidden = false; cb.hidden = false;
+  var data = {}, k;
+  for (k in payload) data[k] = payload[k];
+  data.key = CONFIG.TOKEN; data.caption = tgCaption(); data.fileName = resultsFileName(); data.pdf = pdfBase64();
+  var done = function(ok){
+    sending = false; rb.hidden = false; if (ok) sentOk = true;
+    st.textContent = ok ? "✓ Your results were sent to your examiner." : "No internet connection. Turn the internet on, then tap “Send again”. Do not close this page.";
+    st.className = ok ? "stat ok" : "stat warn";
   };
-  var jobs = [];
   try {
-    jobs.push(sendToScript(getResultsDoc().output("blob")));
-  } catch(e){ fail(); return; }
-  Promise.all(jobs).then(function(){
-    sentOk = true; st.textContent = "✓ Your results were sent to your examiner."; st.className = "stat ok";
-  }, fail);
+    fetch(CONFIG.ENDPOINT, { method: "POST", mode: "no-cors", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) })
+      .then(function(){ done(true); }, function(){ done(false); });
+  } catch(e){ done(false); }
 }
 $("retryBtn").onclick = sendResult;
-window.addEventListener("online", function(){ if (payload && $("retryBtn") && !$("retryBtn").hidden) sendResult(); });
+window.addEventListener("online", function(){ if (payload && !sentOk) sendResult(); });
 $("copyBtn").onclick = function(){
   var txt = "WRITING — " + payload.name + " (" + payload.group + ")\n\n" + payload.essay;
   var ok = false;
